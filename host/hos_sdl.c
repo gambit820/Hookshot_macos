@@ -15,7 +15,8 @@ static struct {
     /* window */
     void *CreateWindow, *SetWindowPosition, *SetWindowFullscreen, *SetRelativeMouseMode, *GetPrimaryDisplay,
         *GetDesktopDisplayMode, *Vulkan_CreateSurface, *PixelSize, *GetKeyboardState, *GetMouseState, *WaitEventTimeout,
-        *PollEvent, *GetWindowSize, *LoadPNG, *SetWindowIcon, *DestroySurface, *GetWindowDisplay, *GetCurrentDisplayMode;
+        *PollEvent, *GetWindowSize, *SetWindowTitle, *LoadPNG, *SetWindowIcon, *DestroySurface, *GetWindowDisplay,
+        *GetCurrentDisplayMode;
     /* sound */
     void *OpenAudioDevice, *PauseAudioDevice, *OpenAudioDeviceStream, *ResumeAudioStreamDevice, *PutAudioStreamData;
     /* controllers */
@@ -55,6 +56,7 @@ static int get_all(HMODULE m, int three) {
     GET(GetKeyboardState, "SDL_GetKeyboardState");
     GET(GetMouseState, "SDL_GetMouseState");
     GET(GetWindowSize, "SDL_GetWindowSize");
+    *(FARPROC *)&f.SetWindowTitle = GetProcAddress(m, "SDL_SetWindowTitle");
     GET(WaitEventTimeout, "SDL_WaitEventTimeout");
     GET(PollEvent, "SDL_PollEvent");
     GET2(PadOpen, "SDL_OpenGamepad", "SDL_GameControllerOpen");
@@ -239,6 +241,10 @@ void hos_sdl_mouse_position(float *x, float *y) {
 void hos_sdl_window_size(void *window, int *width, int *height) {
     if (version == 3) CALL(_Bool (*)(void *, int *, int *), GetWindowSize)(window, width, height);
     else CALL(void (*)(void *, int *, int *), GetWindowSize)(window, width, height);
+}
+void hos_sdl_set_title(void *window, const char *title) {
+    if (!window || !title || !f.SetWindowTitle) return;
+    CALL(void (*)(void *, const char *), SetWindowTitle)(window, title);
 }
 
 /* ---- events ---- */

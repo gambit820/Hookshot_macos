@@ -236,6 +236,14 @@ void disk_init() {
                 if (FILE* f = fopen(path.c_str(), "r+b")) _chsize_s(_fileno(f), good), fclose(f);
             }
             disk_out = fopen(path.c_str(), "ab");
+        } else if (whole > 16) {
+            // Stamp or magic mismatch: never fopen wb over a kept cache (a Mac rebuild with a new
+            // program_cache_stamp wiped 6.9 GB of prepared programs). Leave the file, run without
+            // appending this session; move it aside yourself to start empty.
+            logf("vk: program cache %s: stamp does not match this build (%lld KB left as-is; rename "
+                 "it to prepare shaders again)",
+                 path.c_str(), (long long)(whole >> 10));
+            order.clear();
         } else {
             disk_out = fopen(path.c_str(), "wb");
             if (disk_out) {

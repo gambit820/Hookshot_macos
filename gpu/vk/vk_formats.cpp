@@ -26,13 +26,22 @@ constexpr VkFormat kAstcVkSrgb[14] = {
 } // namespace
 
 namespace {
-/// Whether this GPU samples ASTC at all (the desktop NVIDIA drivers do not: those blocks are decoded on upload)
+/// Whether this GPU samples ASTC at all (the desktop NVIDIA drivers do not: those blocks are decoded on upload).
+/// MoltenVK reports sampled-image on Apple Silicon, but Switch ASTC through that path is the garbled title and
+/// menus (and the driver then refuses the same images as colour attachments, VK_ERROR_FORMAT_NOT_SUPPORTED).
+/// Decode on upload unless RX_VK_ASTC_NATIVE=1. Intel's native path is unchanged.
 bool astc_native() {
     static signed char known = -1;
     if (known < 0) {
-        VkFormatProperties p{};
-        vkGetPhysicalDeviceFormatProperties(dev.physical, VK_FORMAT_ASTC_4x4_UNORM_BLOCK, &p);
-        known = (p.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) ? 1 : 0;
+        if (const char* e = getenv("RX_VK_ASTC_NATIVE"); e && *e)
+            known = atoi(e) != 0 ? 1 : 0;
+        else if (dev.driver_id == VK_DRIVER_ID_MOLTENVK)
+            known = 0;
+        else {
+            VkFormatProperties p{};
+            vkGetPhysicalDeviceFormatProperties(dev.physical, VK_FORMAT_ASTC_4x4_UNORM_BLOCK, &p);
+            known = (p.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) ? 1 : 0;
+        }
         logf("vk: ASTC %s", known ? "sampled natively" : "not sampled by this GPU: blocks are decoded on upload");
     }
     return known == 1;

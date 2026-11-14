@@ -1487,7 +1487,7 @@ void save() {
 /// (hookshot) The Button prompts row: a new face shows at once where the game has every part of the prompts from
 /// host/prompts.c, nothing to restart for then; else, as the other restart rows, at the next start
 void prompts_at_once(const Row& r) {
-    if (r.value == &opts.prompts && host && host->prompts_live &&
+    if (r.value == &opts.prompts && host && host->version >= 17 && host->prompts_live &&
         (host->prompts_live() & HOS_PROMPTS_LIVE_ALL) == HOS_PROMPTS_LIVE_ALL)
         restart_state.restart_value(restart_slot_of(r), *r.value);
 }
@@ -1641,7 +1641,11 @@ bool share_spawn(std::vector<std::string> argv, const std::string* input = nullp
     }
     posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
     posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+#if defined(__APPLE__)
+    // Darwin has no addclosefrom_np; CLOEXEC on the pipe is the close.
+#else
     posix_spawn_file_actions_addclosefrom_np(&fa, 3);   // (a browser or file manager keeps none of the game's files, nor a clipboard pipe)
+#endif
     std::vector<char*> args;
     for (std::string& a : argv) args.push_back(a.data());
     args.push_back(nullptr);
@@ -1679,8 +1683,17 @@ bool share_spawn(std::vector<std::string> argv, const std::string* input = nullp
         at += (size_t)n;
     }
     close(fds[1]);
+#if defined(__APPLE__)
+    sigset_t pending;
+    sigpending(&pending);
+    if (sigismember(&pending, SIGPIPE)) {
+        int sig = 0;
+        sigwait(&pipe_set, &sig);
+    }
+#else
     const timespec now{0, 0};
     while (sigtimedwait(&pipe_set, nullptr, &now) == SIGPIPE) {}
+#endif
     pthread_sigmask(SIG_SETMASK, &old, nullptr);
     int status = 0;
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}

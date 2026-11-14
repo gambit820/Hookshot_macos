@@ -1657,6 +1657,9 @@ static void check_handle(uint64_t h) {
 /* a called recording is copied into the caller at the call (it is complete now; the game may retire it before the
    caller is submitted) */
 static void inline_recording(nvn_cmd *o, uint64_t h) {
+    /* OoT calls a display-list slot whose handle is still 0: the slot is marked ready from the memory queries,
+       and nothing was recorded into it. A zero handle is an empty recording. */
+    if (!h) return;
     check_handle(h);
     const copy_prefix *pre = (const copy_prefix *)(uintptr_t)h - 1;
     const size_t total = (size_t)pre->bytes - sizeof *pre;   /* BEGIN, the records, END: the records in one copy */
@@ -2373,6 +2376,7 @@ NV(nvnQueueSubmitCommands) {
                     (unsigned long long)q->submits, n, (unsigned long long)c->x[30]);
     }
     for (int i = 0; i < n; i++) {
+        if (!h[i]) continue;   /* (an empty slot: see inline_recording; the replay skips it too) */
         check_handle(h[i]);
         resolve_deferred((uint8_t *)(uintptr_t)h[i]);
     }

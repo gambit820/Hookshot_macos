@@ -179,7 +179,8 @@ struct PrepareBar {
     }
 };
 
-/// The screen for a state. The first second shows the wordmark alone: a start with next to nothing to prepare is over by then
+/// The screen for a state. A start that finishes in under a second keeps the wordmark alone (no flash of "Starting the
+/// game"). A longer first compile shows the title and bar as soon as there is a count, so the window is not a blank wait.
 inline StartupView startup_view(const StartupState& s) {
     StartupView v;
     if (s.stopping) {
@@ -191,7 +192,7 @@ inline StartupView startup_view(const StartupState& s) {
         if (s.secs >= 1.0) v.title = "Starting the game";
         return v;
     }
-    if (s.secs < 1.0) return v;
+    if (s.secs < 1.0 && !s.total && s.whole < 0) return v;
     const bool pipelines = s.stage > 0;
     if (s.prepared) v.step = pipelines ? "STEP 2 OF 2" : "STEP 1 OF 2";
     v.title = !pipelines ? "Preparing shaders" : s.prepared ? "Building pipelines" : "Loading pipelines";

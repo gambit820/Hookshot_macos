@@ -128,6 +128,20 @@ static volatile int refresh_now;
 static int refresh_mhz(void *w) { (void)w; return __atomic_load_n(&refresh_now, __ATOMIC_RELAXED); }
 static MkwVkWindow vk_window = {MKWVK_WINDOW_VERSION, create_surface, drawable_size, NULL, refresh_mhz};
 
+/* (the start-up bar: the renderer writes the title, this thread applies it; SDL's title call belongs on the main thread) */
+static char title_want[192];
+static volatile int title_gen, title_seen;
+__attribute__((visibility("default"))) void mkwvk_window_title(const char *title) {
+    snprintf(title_want, sizeof title_want, "%s", title ? title : HOS_GAME_TITLE);
+    __atomic_add_fetch(&title_gen, 1, __ATOMIC_RELEASE);
+}
+static void title_apply(void) {
+    const int g = __atomic_load_n(&title_gen, __ATOMIC_ACQUIRE);
+    if (g == title_seen || !window) return;
+    title_seen = g;
+    hos_sdl_set_title(window, title_want[0] ? title_want : HOS_GAME_TITLE);
+}
+
 /* Esc let the captured mouse go just before it opened the Insert menu (Menu shortcut "Insert, F1 or Esc"):
    the capture that comes back when the menu closes. Spent by the next capture or menu */
 static int esc_had_capture;
@@ -291,6 +305,7 @@ void hos_display_loop(void) {
     DWORD refresh_asked = GetTickCount();
     for (;;) {
         hos_sdl_pads_pump();
+        title_apply();
         if (GetTickCount() - refresh_asked >= 1000) {   /* (the window may have moved to another display) */
             refresh_asked = GetTickCount();
             __atomic_store_n(&refresh_now, hos_sdl_refresh_mhz(window), __ATOMIC_RELAXED);

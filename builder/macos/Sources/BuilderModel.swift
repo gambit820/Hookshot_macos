@@ -353,7 +353,7 @@ final class BuilderModel: ObservableObject {
     }
 
     private func noteMissingTools() {
-        status = "MoltenVK was not found. Install it with: brew install molten-vk vulkan-headers vulkan-loader sdl2 ffmpeg pkg-config"
+        status = "MoltenVK was not found. Install it with: brew install molten-vk vulkan-headers vulkan-loader sdl3 ffmpeg pkg-config"
     }
 
     private func toolsPresent() -> Bool {

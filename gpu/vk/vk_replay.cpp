@@ -146,7 +146,9 @@ struct Recording {
 // replay waited ~1.5 ms a frame for a slot the GPU still had)
 // (hookshot) MoltenVK keeps private transfer buffers on a command pool until the pool is destroyed (a reset leaves them).
 // 48 pools are a few GB, and a 16 GB Mac loses the device in the intro; a menu then adds another set. 8 pools, made again
-// each time the slot is reused, so only the recordings still on the GPU hold those copies.
+// each time the slot is reused. The old ones are destroyed only after a later submit has been waited out: the fence is
+// signalled from a Metal completion handler, and that queue can still be returning the pool's buffers
+// (MVKMTLBufferAllocationPool::returnAllocation). Destroying in that window aborts in std::mutex::lock.
 #ifdef __APPLE__
 constexpr int kRecordings = 8;
 #else
@@ -157,7 +159,22 @@ int recording_index = 0;
 
 #ifdef __APPLE__
 /// The slot's command pools made again. MoltenVK's private copies die with the pool; a reset keeps them.
+/// The pools just waited on stay alive until a submit with a higher timeline value has been waited out.
 bool recording_refresh_pools(Recording& r) {
+    struct Grave {
+        VkCommandPool pool = VK_NULL_HANDLE;
+        VkCommandPool upload = VK_NULL_HANDLE;
+        VkCommandPool init = VK_NULL_HANDLE;
+        uint64_t value = 0;
+    };
+    static std::deque<Grave> graves;
+    while (!graves.empty() && graves.front().value < r.value) {
+        Grave& g = graves.front();
+        if (g.pool) vkDestroyCommandPool(dev.device, g.pool, nullptr);
+        if (g.upload) vkDestroyCommandPool(dev.device, g.upload, nullptr);
+        if (g.init) vkDestroyCommandPool(dev.device, g.init, nullptr);
+        graves.pop_front();
+    }
     auto make = [](VkCommandPool& pool, VkCommandBuffer& cmd) {
         VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pi.queueFamilyIndex = dev.queue_family;
@@ -173,13 +190,25 @@ bool recording_refresh_pools(Recording& r) {
             vkDestroyCommandPool(dev.device, np, nullptr);
             return false;
         }
-        if (pool) vkDestroyCommandPool(dev.device, pool, nullptr);
         pool = np;
         cmd = nc;
         return true;
     };
-    if (!make(r.pool, r.cmd) || !make(r.upload_pool, r.upload)) return false;
-    if (r.init_pool && !make(r.init_pool, r.init)) return false;
+    VkCommandPool np = VK_NULL_HANDLE, nu = VK_NULL_HANDLE, ni = VK_NULL_HANDLE;
+    VkCommandBuffer nc = VK_NULL_HANDLE, nuc = VK_NULL_HANDLE, nic = VK_NULL_HANDLE;
+    auto discard = [](VkCommandPool pool) { if (pool) vkDestroyCommandPool(dev.device, pool, nullptr); };
+    if (!make(np, nc) || !make(nu, nuc) || (r.init_pool && !make(ni, nic))) {
+        discard(np);
+        discard(nu);
+        discard(ni);
+        return false;
+    }
+    graves.push_back(Grave{r.pool, r.upload_pool, r.init_pool, r.value});
+    r.pool = np;
+    r.cmd = nc;
+    r.upload_pool = nu;
+    r.upload = nuc;
+    if (r.init_pool) r.init_pool = ni, r.init = nic;
     return true;
 }
 #endif

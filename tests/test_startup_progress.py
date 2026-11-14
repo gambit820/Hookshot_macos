@@ -42,11 +42,13 @@ int main() {
     CHECK(percent_text(38808, 38809) == "99%");   // (never 100% before the last one)
     CHECK(percent_text(38809, 38809) == "100%");
 
-    // the screen: the wordmark alone for the first second, then the step, the title, the count, the time left and the hint
+    // the screen: the wordmark alone until a count exists (a 0.2 s warm start), then the title and bar at once
     {
         StartupState st;
-        st.secs = 0.5, st.prepared = true, st.total = 100;
+        st.secs = 0.5, st.prepared = true;
         CHECK(startup_view(st).title.empty());
+        st.total = 100, st.done = 10;
+        CHECK(startup_view(st).title == "Preparing shaders" && !startup_view(st).pct.empty());
         st.secs = 30, st.done = 12345, st.total = 38809, st.left = 38;
         StartupView v = startup_view(st);
         CHECK(v.step == "STEP 1 OF 2" && v.title == "Preparing shaders" && v.pct == "31%");
@@ -169,6 +171,7 @@ def main():
     for need, why in (("std::thread worker(", "the preparation runs on the window's own thread"),
                       ("std::thread painter(", "a present that waits for a hidden window holds the window's messages or the game"),
                       ("present_image(nullptr", "nothing is shown while it runs"),
+                      ("startup_caption(", "the window's title does not name the shader work"),
                       ("PeekMessageA", "the Windows window's messages wait meanwhile (not responding)"),
                       ("dev.swap_resize.store", "a resize while it runs is not taken")):
         if need not in screen:
@@ -199,6 +202,12 @@ def main():
         text = (ROOT / host).read_text(encoding="utf-8")
         if text.count("rx_close_asked();") < 1:
             raise SystemExit(host + " ends the process on close without letting the preparation keep its work")
+    posix = (ROOT / "host" / "posix" / "display_sdl.c").read_text(encoding="utf-8")
+    if "void mkwvk_window_title(" not in posix or "title_apply()" not in posix:
+        raise SystemExit("the SDL window's title is not updated from the start-up bar")
+    sdl = (ROOT / "host" / "hos_sdl.c").read_text(encoding="utf-8")
+    if 'GetProcAddress(m, "SDL_SetWindowTitle")' not in sdl or "void hos_sdl_set_title(" not in sdl:
+        raise SystemExit("SDL_SetWindowTitle is not wired for the start-up bar")
 
     with tempfile.TemporaryDirectory(prefix="startup-progress-") as tmp:
         cpp = Path(tmp) / "fixture.cpp"

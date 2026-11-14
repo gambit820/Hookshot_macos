@@ -40,13 +40,13 @@ Tried on an Apple M5 with 16 GB of memory. It is early.
 | What | Status |
 |---|---|
 | Builder | ✅ A Mac app. Browse or drop your `.nup`, then Build and Play |
-| Opening and the title screen | ✅ They come up |
+| Opening and the title screen | ✅ The intro plays, then the title |
 | Sound, keyboard, a controller, and saves | ✅ Present |
-| Menus | ⚠️ They open, and they can crash. Heavy menus are slow |
-| Picture | ⚠️ Can be wrong in places: textures and shapes are sometimes off |
-| Graphics path | MoltenVK. This is not a Metal renderer. The Mac has no mesh shaders, so those draws run as compute |
-| Memory | A Mac with 18 GB or less asks the game for 9400 MB, so the game's own pool still fits. A larger Mac keeps the game's usual amount |
-| First start | The game prepares shaders and can sit on a black window for a while. Later starts are faster |
+| Menus | ⚠️ They open. Heavy menus are slow, and the game can still close |
+| Picture | ⚠️ Compressed textures are decoded on the CPU. Shapes can still be off |
+| Graphics path | MoltenVK. This is not a Metal renderer. The Mac has no mesh shaders, so those draws run as compute, one program at a time |
+| Memory | A Mac with 18 GB or less asks the game for 9400 MB and keeps each memory import to 16 MB, so the title still fits. A larger Mac keeps the game's usual amount |
+| First start | The window title shows the shader step. The picture can stay black until that finishes. Later starts are faster. A cache from another build is left in the game folder |
 
 The supported game is program `0400486024DEC000`, update v131072, build `e0f3ccfa`. Other versions are refused.
 
@@ -59,8 +59,10 @@ The supported game is program `0400486024DEC000`, update v131072, build `e0f3ccf
 
 ```sh
 xcode-select --install
-brew install python molten-vk vulkan-headers vulkan-loader sdl2 ffmpeg pkg-config
+brew install python molten-vk vulkan-headers vulkan-loader sdl3 ffmpeg pkg-config
 ```
+
+The game loads SDL 3. SDL 2 is used when that library is not installed.
 
 Python 3.11 or newer does the build. The window itself does not need it. The first time you press **Build**, the app
 uses a Python that already has the build's packages, or makes one under `~/.cache/hookshot-builder`.
@@ -156,11 +158,12 @@ Menu mouse control from the Windows build is not part of this Mac build.
 | Problem | What to do |
 |---|---|
 | "This version isn't supported" or the app names build `e0f3ccfa` | The `.nup` has to be program `0400486024DEC000`, update v131072, build `e0f3ccfa` |
-| The window stays black the first time | The game is preparing shaders. Later starts are faster |
-| The picture looks wrong | Known on this build. It is not fixed yet |
-| The game closes while you move through the menus | Known on this build. It is not fixed yet. `hookshot_log.txt` in the game folder is the last run |
+| The window stays black the first time | The title bar names the shader step. Later starts are faster |
+| The picture looks wrong | Compressed textures are decoded on this Mac. Shapes can still be off |
+| The game closes | It can, in the menus and after the title. `hookshot_log.txt` in the game folder is the last run |
 | Play cannot find Vulkan | Install MoltenVK and start from the app, or set `VK_DRIVER_FILES` as in the terminal example above |
-| A Mac with 16 GB runs out of memory | Keep `HOS_MEMORY_MB=9400`. A smaller pool fails the game's own memory check |
+| A Mac with 16 GB runs out of memory | Keep `HOS_MEMORY_MB=9400`. Imports stay within 16 MB on this Mac. A smaller pool fails the game's own memory check |
+| The log says the program cache stamp does not match | Rename `hookshot_programs.bin` and `hookshot_programs.idx` in the game folder to prepare shaders again. This build leaves the old files in place |
 
 ## Credits
 

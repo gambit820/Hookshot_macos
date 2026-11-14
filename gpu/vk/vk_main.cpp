@@ -1071,7 +1071,22 @@ std::atomic<bool> prep_running{false}, prep_finished{false};
 HANDLE prep_ended = nullptr;
 #ifndef _WIN32
 const MkwVkWindow* prep_window = nullptr;   // (its size)
+extern "C" void mkwvk_window_title(const char* title) __attribute__((weak));
 #endif
+void startup_caption(const StartupView& view) {
+    char line[192];
+    if (view.title.empty())
+        snprintf(line, sizeof line, "Hookshot");
+    else if (!view.pct.empty())
+        snprintf(line, sizeof line, "Hookshot — %s %s", view.title.c_str(), view.pct.c_str());
+    else
+        snprintf(line, sizeof line, "Hookshot — %s", view.title.c_str());
+#ifdef _WIN32
+    if (main_window) SetWindowTextA(main_window, line);
+#else
+    if (mkwvk_window_title) mkwvk_window_title(line);
+#endif
+}
 void prep_progress(size_t done, size_t total) {
     prep_done.store(done, std::memory_order_relaxed);
     prep_total.store(total, std::memory_order_relaxed);
@@ -1132,7 +1147,7 @@ void prepare_with_screen() {
     std::thread painter([t0, painted] {
         ProgressClock eta;   // (over the whole bar: its units, PrepareBar)
         PrepareBar bar;
-        double next_log = 10;
+        double next_log = 2;
         bool prepared = false;   // (this start prepares the programs: a first start after an update, two steps)
         uint32_t last_w = dev.swap_extent.width, last_h = dev.swap_extent.height;
         for (;;) {
@@ -1150,10 +1165,10 @@ void prepare_with_screen() {
             const double whole = bar.fraction();
             eta.note(secs, (size_t)(bar.units_done() * 100), (size_t)(bar.units_total() * 100));
             const double left = eta.left();
-            if (secs >= next_log && total) {
+            if (secs >= next_log && (total || whole > 0)) {
                 logf("vk: start-up: %s %zu of %zu, %.0f%% of all%s%s", stage == 2 ? "pipelines" : stage ? "predicted pipelines" : "shaders", done,
                      total, whole * 100, left >= 0 ? ", " : "", left_text(left).c_str());
-                next_log = secs + 10;
+                next_log = secs + 2;
             }
             if (stage == 0 && total) prepared = true;
             StartupState st;
@@ -1162,6 +1177,7 @@ void prepare_with_screen() {
             st.whole = whole;
             const StartupView view = startup_view(st);
             startup_screen(&view);
+            startup_caption(view);
             uint32_t w, h;
             window_size(&w, &h);
             if (w && h && (w != last_w || h != last_h)) {   // (resized: the window's thread leaves it to the renderer, not started yet)
@@ -1209,6 +1225,7 @@ void prepare_with_screen() {
         painter.detach();
     }
     startup_screen(nullptr);
+    startup_caption(StartupView{});
     prep_running.store(false);
     logf("vk: start-up: the shaders took %.1f s", std::chrono::duration<double>(clock::now() - t0).count());
 }
@@ -1490,10 +1507,15 @@ __attribute__((visibility("default")))
 const MkwVkRenderer* mkwvk_init(const MkwVkHost* h) {
     using namespace mkwvk;
     if (!h) return nullptr;
-    if (h->version != MKWVK_API_VERSION) {
+    // Host 12 (older Mac game builds) shares the MkwVkHost prefix; fields past romfs_dir are only
+    // read when host->version is high enough (short-circuit). Reject anything newer than us.
+    if (h->version < 12 || h->version > MKWVK_API_VERSION) {
         std::fprintf(stderr, "vk: host version mismatch: host has %u, expected %u\n", h->version, MKWVK_API_VERSION);
         return nullptr;
     }
+    if (h->version != MKWVK_API_VERSION)
+        std::fprintf(stderr, "vk: host API %u (this back end %u): older host fields only\n", h->version,
+                     MKWVK_API_VERSION);
     host = h;
     if (!load_global()) {
         logf("vk: load_global failed (Vulkan loader library or vkCreateInstance missing)");
@@ -1531,7 +1553,9 @@ const MkwVkRenderer* mkwvk_init(const MkwVkHost* h) {
         }).detach();
 #endif
     }
-    table.version = MKWVK_API_VERSION;
+    // Match the host's API so older Mac game builds (12) accept this table; new entry points sit past
+    // its prefix and are left unused there.
+    table.version = h->version;
     table.start = start;
     table.resize = resize;
     table.describe = describe;

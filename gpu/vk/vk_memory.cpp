@@ -38,6 +38,9 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #endif
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#endif
 #include "shaders/wb_diff_comp_spv.h"
 #include "vram_pressure.h"
 #ifndef HOOKSHOT_ENV_H   // (env_on: the switches' one rule)
@@ -1916,9 +1919,21 @@ uint64_t import_chunk() {
 /// (hookshot) A game pool across a chunk's end had each chunk imported on its own, at the first binding in it, and a later
 /// binding across the end imported the two again as one, on the replay thread: OoT's 16 MB pool at 0x1021745000 bound at
 /// 0x1021ffff00+0x160 across 0x1022000000, 130-147 ms, the one hitch of a panning run in Kokiri. Up to this size an import
-/// takes the chunks of the game pools across its ends too (RX_VK_IMPORT_SPAN_MB, default 64; 0: not)
+/// takes the chunks of the game pools across its ends too (RX_VK_IMPORT_SPAN_MB, default 64; 0: not). On a Mac with 18 GB
+/// or less the default is one chunk: the title's pools are a few dozen bytes and were grown to 64 MB each, and locking
+/// those pages took seconds, then the GPU ran out of memory on the first mesh fallback.
 uint64_t import_span() {
-    static const uint64_t span = (uint64_t)(getenv("RX_VK_IMPORT_SPAN_MB") ? std::max(0, atoi(getenv("RX_VK_IMPORT_SPAN_MB"))) : 64) << 20;
+    static const uint64_t span = [] {
+        if (const char* e = getenv("RX_VK_IMPORT_SPAN_MB")) return (uint64_t)std::max(0, atoi(e)) << 20;
+        uint64_t mb = 64;
+#ifdef __APPLE__
+        uint64_t mem = 0;
+        size_t len = sizeof mem;
+        if (sysctlbyname("hw.memsize", &mem, &len, nullptr, 0) == 0 && mem <= (18ull << 30)) mb = 16;
+#endif
+        logf("vk: an import spans at most %llu MB (RX_VK_IMPORT_SPAN_MB)", (unsigned long long)mb);
+        return mb << 20;
+    }();
     return span;
 }
 /// [lo, hi), chunk-aligned, grown over the game pools that run across its ends, while it stays within import_span (pools_mu held)

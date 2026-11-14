@@ -6039,7 +6039,9 @@ bool fallback_compute_pipelines(Program& p) {
         VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
         ci.stage = si;
         ci.layout = p.layout;
-        if (dev.task_mesh_fallback || env_on("RX_VK_NOOPT"))
+        // (MoltenVK on a 16 GB Mac: the title mesh's compute fallback, optimized, compiled while the title locked its
+        // pools and the command buffer then ran out of memory. The same flag the AMD fallback already uses)
+        if (dev.task_mesh_fallback || dev.driver_id == VK_DRIVER_ID_MOLTENVK || env_on("RX_VK_NOOPT"))
             ci.flags |= VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT;
         if (const VkResult r = cached_compute(&ci, &made[i]); r != VK_SUCCESS) {
             {
@@ -6082,9 +6084,11 @@ bool fallback_pipelines_ready(Program& p) {
             fallback_compute_pipelines(*job);
             job->compute_state.store(2, std::memory_order_release);
         };
-        // (issue 496: one at a time on Intel, as compute programs are. RX_VK_COMPUTE_SERIAL=1 or 0 says so on any GPU)
+        // (issue 496: one at a time on Intel, as compute programs are. MoltenVK too: the title starts two mesh
+        // fallbacks at once, and the two compiles together filled a 16 GB Mac. RX_VK_COMPUTE_SERIAL=1 or 0 says so on any GPU)
         static const bool serial = getenv("RX_VK_COMPUTE_SERIAL") ? getenv("RX_VK_COMPUTE_SERIAL")[0] == '1'
-                                                                 : dev.props.vendorID == 0x8086;
+                                                                 : dev.props.vendorID == 0x8086 ||
+                                                                       dev.driver_id == VK_DRIVER_ID_MOLTENVK;
         auto failed = [job]() noexcept {
             // fallback_compute is published only after the whole build succeeds; empty means failed.
             job->compute_state.store(2, std::memory_order_release);

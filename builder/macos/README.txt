@@ -9,7 +9,7 @@ What you need
 - Xcode's command line tools (clang).
 - Homebrew packages:
 
-    brew install python molten-vk vulkan-headers vulkan-loader sdl2 ffmpeg pkg-config
+    brew install python molten-vk vulkan-headers vulkan-loader sdl3 ffmpeg pkg-config
 
 Build and play
 

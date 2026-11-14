@@ -64,7 +64,7 @@ void fps_presented() {
     {   // (the host times its sleeps only while the Breakdown shows: told when that changes)
         static int told = 0;
         const int on = level >= fs::kBreakdown;
-        if (on != told && host->fps_timing) host->fps_timing(on), told = on;
+        if (on != told && host->version >= 15 && host->fps_timing) host->fps_timing(on), told = on;
     }
     if (level < fs::kFrameTime) {
         last_at = 0, last_level = level;
@@ -74,7 +74,7 @@ void fps_presented() {
     const bool breakdown = level >= fs::kBreakdown;
     int64_t slept[2] = {0, 0}, gpu = 0, pipes = 0, left = 0, slot = 0;
     if (breakdown) {
-        if (host->slept_ns) host->slept_ns(slept);
+        if (host->version >= 15 && host->slept_ns) host->slept_ns(slept);
         gpu = gpu_time_ns(), slot = slot_wait_ns();
         int64_t d = 0, sk = 0, di = 0, waits = 0;
         double wait_ms = 0;
